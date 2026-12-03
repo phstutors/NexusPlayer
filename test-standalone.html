@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEXUS PLAYER — Teste Ao Vivo & NEXUS LAB</title>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+  <style>
+    :root {
+      --bg: #06080d;
+      --surface: #0d121c;
+      --surface-2: #151d2e;
+      --border: #1e293b;
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.25);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --danger: #f43f5e;
+      --success: #10b981;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 20px;
+      transition: max-width 0.3s ease;
+    }
+    .container.cinema {
+      max-width: 100%;
+      padding: 12px 24px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-badge {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #0284c7, #38bdf8);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      color: #041019;
+    }
+    h1 { margin: 0; font-size: 20px; letter-spacing: 0.06em; }
+    .subtitle { font-size: 12px; color: var(--muted); }
+    .btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.primary { background: #0284c7; border-color: #0284c7; color: #fff; }
+    .btn.primary:hover { background: #0369a1; }
+    .btn.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-glow); }
+
+    .stream-bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .url-form {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    input[type="text"], input[type="file"], select {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+    input[type="text"] { flex: 1; }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 370px;
+      gap: 18px;
+      align-items: start;
+    }
+    .main-grid.no-monitor {
+      grid-template-columns: 1fr;
+    }
+    @media (max-width: 980px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    /* Player Wrapper & Custom Cinema HUD */
+    .player-shell {
+      position: relative;
+      background: #000;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+    }
+    video {
+      width: 100%;
+      display: block;
+      max-height: 74vh;
+      background: #000;
+      cursor: pointer;
+    }
+    .hud-overlay {
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      background: linear-gradient(transparent, rgba(0,0,0,0.92));
+      padding: 28px 16px 14px;
+      transition: opacity 0.28s ease;
+    }
+    .player-shell.idle .hud-overlay {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .progress-track {
+      width: 100%;
+      height: 6px;
+      background: rgba(255,255,255,0.2);
+      border-radius: 99px;
+      cursor: pointer;
+      position: relative;
+      margin-bottom: 12px;
+    }
+    .progress-buffer {
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      background: rgba(56, 189, 248, 0.35);
+      border-radius: 99px;
+    }
+    .progress-fill {
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      background: var(--accent);
+      border-radius: 99px;
+    }
+    .hud-controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .time-label {
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      color: #e2e8f0;
+    }
+
+    /* Performance Monitor */
+    .monitor-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .monitor-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .monitor-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: 0.05em;
+    }
+    .metric-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .metric-box {
+      background: var(--surface-2);
+      padding: 9px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.04);
+    }
+    .metric-label { font-size: 11px; color: var(--muted); display: block; }
+    .metric-val { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .decision-box {
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 12px;
+      color: #e0f2fe;
+      margin-bottom: 10px;
+    }
+    .startup-box {
+      background: var(--surface-2);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .startup-box div { display: flex; justify-content: space-between; margin-bottom: 3px; }
+
+    /* NEXUS LAB */
+    .lab-section {
+      margin-top: 24px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 14px;
+      font-size: 13px;
+    }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    th { color: var(--muted); font-weight: 600; }
+    tr.nexus-row { background: rgba(56, 189, 248, 0.07); }
+    .bar-chart {
+      margin-top: 18px;
+      display: grid;
+      gap: 10px;
+    }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 200px 1fr 90px;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+    }
+    .bar-track {
+      height: 12px;
+      background: var(--surface-2);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 6px;
+      transition: width 0.4s ease;
+    }
+  </style>
+</head>
+<body>
+  <div class="container" id="appContainer">
+    <header>
+      <div class="brand">
+        <div class="brand-badge">NX</div>
+        <div>
+          <h1>NEXUS PLAYER</h1>
+          <div class="subtitle">Engine Adaptativa Preditiva • NIE + Smart Buffer + Instant Start</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn" id="btnCinema">Modo Cinema</button>
+        <button class="btn active" id="btnToggleMonitor">NEXUS Performance Monitor</button>
+      </div>
+    </header>
+
+    <!-- Seleção rápida de vídeos de teste -->
+    <div class="stream-bar" id="presetBar">
+      <button class="btn active" data-url="https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8">1. Big Buck Bunny (HLS Multi-Resolução)</button>
+      <button class="btn" data-url="https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8">2. Tears of Steel (HLS 1080p)</button>
+      <button class="btn" data-url="https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8">3. Sintel Open Movie (HLS)</button>
+      <label class="btn" style="display:inline-flex;align-items:center;gap:6px;">
+        Testar Arquivo Local (.mp4/.webm)
+        <input type="file" id="localFileInput" accept="video/*" style="display:none;" />
+      </label>
+    </div>
+
+    <div class="url-form">
+      <input type="text" id="streamUrlInput" value="https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" placeholder="Cole qualquer URL .m3u8 ou .mp4..." />
+      <button class="btn primary" id="btnLoadStream">Reproduzir Stream</button>
+    </div>
+
+    <div class="main-grid" id="mainGrid">
+      <!-- PLAYER -->
+      <div class="player-shell" id="playerShell">
+        <video id="videoEl" playsinline muted></video>
+        <div class="hud-overlay">
+          <div class="progress-track" id="progressTrack">
+            <div class="progress-buffer" id="progressBuffer" style="width:0%"></div>
+            <div class="progress-fill" id="progressFill" style="width:0%"></div>
+          </div>
+          <div class="hud-controls">
+            <div class="hud-group">
+              <button class="btn" id="btnPlayPause">Play</button>
+              <button class="btn" id="btnMute">Som</button>
+              <input type="range" id="volumeSlider" min="0" max="1" step="0.05" value="0.8" style="width:75px;" />
+              <span class="time-label" id="timeLabel">00:00 / 00:00</span>
+            </div>
+            <div class="hud-group">
+              <select id="qualitySelect" title="Resolução">
+                <option value="-1">AUTO (NEXUS NIE)</option>
+              </select>
+              <select id="speedSelect" title="Velocidade">
+                <option value="0.5">0.5x</option>
+                <option value="1" selected>1.0x</option>
+                <option value="1.25">1.25x</option>
+                <option value="1.5">1.5x</option>
+                <option value="2">2.0x</option>
+              </select>
+              <button class="btn" id="btnPip">PiP</button>
+              <button class="btn" id="btnFullscreen">Tela Cheia</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- NEXUS PERFORMANCE MONITOR -->
+      <aside class="monitor-card" id="monitorPanel">
+        <div class="monitor-header">
+          <span class="monitor-title">NEXUS PERFORMANCE MONITOR</span>
+          <span id="badgeState" style="font-size:11px;padding:2px 8px;border-radius:99px;background:#1e293b;">IDLE</span>
+        </div>
+
+        <div class="metric-grid">
+          <div class="metric-box">
+            <span class="metric-label">Banda Prevista (NIE)</span>
+            <span class="metric-val" id="mBandwidth">-- Mbps</span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Buffer Disponível</span>
+            <span class="metric-val" id="mBuffer">0.0s / 18s</span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Resolução Atual</span>
+            <span class="metric-val" id="mResolution">--</span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Codec / FPS</span>
+            <span class="metric-val" id="mCodec">--</span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Risco de Stall</span>
+            <span class="metric-val" id="mRisk">0%</span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Trocas de Qualidade</span>
+            <span class="metric-val" id="mSwitches">0</span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Último Segmento</span>
+            <span class="metric-val" id="mSegLoad">-- ms</span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Estabilidade Rede</span>
+            <span class="metric-val" id="mStability">--%</span>
+          </div>
+        </div>
+
+        <div class="decision-box" id="mDecisionReason">
+          Aguardando início da reprodução para análise preditiva...
+        </div>
+
+        <div class="startup-box">
+          <strong style="color:#e2e8f0;display:block;margin-bottom:5px;">NEXUS INSTANT START (Telemetria)</strong>
+          <div><span>Tempo até solicitação inicial:</span><strong id="sReq">-- ms</strong></div>
+          <div><span>Tempo até primeiro segmento:</span><strong id="sSeg">-- ms</strong></div>
+          <div><span>Tempo até primeiro quadro (TTFF):</span><strong id="sFrame" style="color:var(--accent)">-- ms</strong></div>
+          <div><span>Tempo até reprodução estável:</span><strong id="sStable" style="color:var(--success)">-- ms</strong></div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- NEXUS LAB -->
+    <section class="lab-section">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+        <div>
+          <h2 style="margin:0;font-size:17px;color:var(--accent);">NEXUS LAB — Laboratório de Simulação & Benchmark</h2>
+          <small style="color:var(--muted);">Compara o NEXUS Intelligence Engine contra Throughput-Based, Buffer-Based (BOLA) e Híbrido sob o mesmo trace de rede.</small>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <select id="labProfileSelect">
+            <option value="4g-oscillating">4G Móvel Oscilante (1.1 - 11 Mbps)</option>
+            <option value="tunnel-drop">Queda Severa / Túnel (8 Mbps -> 450 kbps)</option>
+            <option value="slow-3g">Conexão Lenta Limitada (900 kbps)</option>
+            <option value="fiber-stable">Fibra Óptica Estável (50 Mbps)</option>
+          </select>
+          <button class="btn primary" id="btnRunLab">Executar Benchmark (60s)</button>
+        </div>
+      </div>
+
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Algoritmo</th>
+              <th>TTFF (1º Quadro)</th>
+              <th>Stall Total</th>
+              <th>Rebuffering Ratio</th>
+              <th>Interrupções</th>
+              <th>Qualidade Média</th>
+              <th>Trocas</th>
+              <th>Consumo Banda</th>
+            </tr>
+          </thead>
+          <tbody id="labTableBody">
+            <tr>
+              <td colspan="8" style="color:var(--muted);text-align:center;">Clique em "Executar Benchmark (60s)" para rodar a simulação determinística.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="bar-chart" id="labChart"></div>
+    </section>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. NEXUS NETWORK PREDICTOR (Holt's Linear Trend + EWMA + Jitter)
+    // =========================================================================
+    class NexusNetworkPredictor {
+      constructor() {
+        this.alpha = 0.35;
+        this.beta = 0.20;
+        this.windowSize = 12;
+        this.reset();
+      }
+      reset() {
+        this.samples = [];
+        this.levelBps = null;
+        this.trendBps = 0;
+        this.ewmaRttMs = null;
+        this.ewmaJitterMs = 0;
+      }
+      recordSample(sample) {
+        const effMs = Math.max(1, sample.downloadTimeMs - sample.ttfbMs);
+        const instantBps = (sample.bytesDownloaded * 8 * 1000) / effMs;
+        this.samples.push({ ...sample, instantBps });
+        if (this.samples.length > this.windowSize) this.samples.shift();
+
+        if (this.ewmaRttMs === null) {
+          this.ewmaRttMs = sample.ttfbMs;
+        } else {
+          const diff = Math.abs(sample.ttfbMs - this.ewmaRttMs);
+          this.ewmaJitterMs += (diff - this.ewmaJitterMs) / 4;
+          this.ewmaRttMs = 0.25 * sample.ttfbMs + 0.75 * this.ewmaRttMs;
+        }
+
+        if (this.levelBps === null) {
+          this.levelBps = instantBps;
+          this.trendBps = 0;
+        } else {
+          const prev = this.levelBps;
+          const adaptiveAlpha = instantBps < prev * 0.6 ? Math.min(0.75, this.alpha * 1.8) : this.alpha;
+          this.levelBps = adaptiveAlpha * instantBps + (1 - adaptiveAlpha) * (prev + this.trendBps);
+          this.trendBps = this.beta * (this.levelBps - prev) + (1 - this.beta) * this.trendBps;
+        }
+        return this.predict();
+      }
+      predict() {
+        if (this.levelBps === null || this.samples.length === 0) {
+          const hint = (navigator.connection && navigator.connection.downlink)
+            ? navigator.connection.downlink * 1_000_000 : 2_500_000;
+          return {
+            predictedBps: hint, conservativeBps: hint * 0.75, ewmaBps: hint,
+            trendSlopeBps: 0, estimatedRttMs: 60, jitterMs: 10,
+            volatilityIndex: 0.2, networkStability: 0.75, degradationAlert: false
+          };
+        }
+        const vals = this.samples.map(s => s.instantBps);
+        const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+        const stdDev = Math.sqrt(vals.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / vals.length);
+        const cv = mean > 0 ? stdDev / mean : 1;
+
+        const rawPred = Math.max(100_000, this.levelBps + this.trendBps * 0.7);
+        const k = Math.min(1.5, 0.45 + cv);
+        const conservativeBps = Math.max(80_000, rawPred - k * stdDev);
+        const normJitter = Math.min(1, this.ewmaJitterMs / 250);
+        const networkStability = Math.max(0, Math.min(1, 1 / (1 + 1.4 * cv + 0.8 * normJitter)));
+        const degradationAlert = (this.trendBps < -mean * 0.15 && this.samples.length >= 3) || this.ewmaJitterMs > 180 || conservativeBps < mean * 0.55;
+
+        return {
+          predictedBps: rawPred, conservativeBps, ewmaBps: this.levelBps,
+          trendSlopeBps: this.trendBps, estimatedRttMs: this.ewmaRttMs || 50,
+          jitterMs: this.ewmaJitterMs, volatilityIndex: cv, networkStability, degradationAlert
+        };
+      }
+    }
+
+    // =========================================================================
+    // 2. NEXUS INTELLIGENCE ENGINE (NIE) & QUALITY DECISION
+    // =========================================================================
+    class NexusIntelligenceEngine {
+      constructor() {
+        this.levels = [];
+        this.reset();
+      }
+      reset() {
+        this.currentLevelIndex = 0;
+        this.switches = 0;
+        this.lastSwitchTs = 0;
+        this.lastSwitchDir = 'NONE';
+        this.lastDecision = null;
+      }
+      setLevels(levels) {
+        this.levels = [...levels].sort((a, b) => a.bitrateBps - b.bitrateBps);
+        this.currentLevelIndex = 0;
+      }
+      computeStallRisk(level, segDurSec, bufferAheadSec, pred) {
+        const bytes = (level.bitrateBps * segDurSec) / 8;
+        const dlSec = (bytes * 8) / Math.max(50_000, pred.conservativeBps) + (pred.estimatedRttMs / 1000);
+        const ratio = dlSec / Math.max(0.25, bufferAheadSec);
+        return 1 / (1 + Math.exp(-6.0 * (ratio - 0.65)));
+      }
+      decide({ bufferAheadSec, targetBufferSec, segDurSec, pred, viewportWidth, nowMs }) {
+        if (!this.levels.length) return { selectedLevelIndex: 0, riskScore: 0, reason: 'Sem níveis.' };
+        const minBitrate = Math.max(1, this.levels[0].bitrateBps);
+        const curr = this.levels[this.currentLevelIndex] || this.levels[0];
+        const cooldown = 6000 * (1 + pred.volatilityIndex * 2);
+        const inCooldown = this.lastSwitchDir === 'DOWN' && (nowMs - this.lastSwitchTs) < cooldown;
+
+        let bestIdx = this.currentLevelIndex;
+        let bestScore = -Infinity;
+        let bestRisk = 0;
+
+        for (let i = 0; i < this.levels.length; i++) {
+          const cand = this.levels[i];
+          if (inCooldown && i > this.currentLevelIndex) continue;
+
+          const utility = Math.log2(Math.max(1, cand.bitrateBps / minBitrate)) + 1;
+          const risk = this.computeStallRisk(cand, segDurSec, bufferAheadSec, pred);
+          let swPenalty = 0;
+          if (i > this.currentLevelIndex) {
+            swPenalty = 0.35 * (1 + (i - this.currentLevelIndex) * 0.25) + (pred.degradationAlert ? 2.0 : 0);
+          } else if (i < this.currentLevelIndex) {
+            swPenalty = 0.05;
+          }
+          let waste = 0;
+          if (viewportWidth > 0 && cand.width > viewportWidth * 1.25) {
+            waste = 0.45 * ((cand.width / viewportWidth) - 1.25);
+          }
+          const score = utility - 2.4 * risk - swPenalty - waste;
+          if (score > bestScore) {
+            bestScore = score;
+            bestIdx = i;
+            bestRisk = risk;
+          }
+        }
+
+        let reason = `Mantendo ${curr.height}p (risco ${(bestRisk * 100).toFixed(0)}%).`;
+        if (bestIdx > this.currentLevelIndex) {
+          reason = `Banda estável (${(pred.conservativeBps / 1e6).toFixed(2)} Mbps) e buffer ${bufferAheadSec.toFixed(1)}s: subindo para ${this.levels[bestIdx].height}p.`;
+        } else if (bestIdx < this.currentLevelIndex) {
+          reason = `Proteção proativa (risco ${(bestRisk * 100).toFixed(0)}%): reduzindo para ${this.levels[bestIdx].height}p.`;
+        } else if (bufferAheadSec >= targetBufferSec * 0.95) {
+          reason = `Buffer alvo atingido (${bufferAheadSec.toFixed(1)}s): economizando banda.`;
+        }
+
+        if (bestIdx !== this.currentLevelIndex) {
+          this.lastSwitchDir = bestIdx > this.currentLevelIndex ? 'UP' : 'DOWN';
+          this.currentLevelIndex = bestIdx;
+          this.switches++;
+          this.lastSwitchTs = nowMs;
+        }
+
+        this.lastDecision = { selectedLevelIndex: bestIdx, riskScore: bestRisk, reason };
+        return this.lastDecision;
+      }
+    }
+
+    // =========================================================================
+    // 3. NEXUS SMART BUFFER
+    // =========================================================================
+    class NexusSmartBuffer {
+      plan(pred, isPaused) {
+        const mem = navigator.deviceMemory || 4;
+        const cap = mem <= 2 ? 24 : mem <= 4 ? 45 : 75;
+        const fast = pred.conservativeBps >= 5_000_000;
+        const volatile = pred.volatilityIndex > 0.35 || pred.degradationAlert;
+        let target = fast && !volatile ? 18 : fast && volatile ? 36 : !fast && !volatile ? 25 : 45;
+        target = Math.min(target, cap);
+        if (isPaused) target = Math.min(target, 12);
+        return { targetBufferSec: target, maxBufferSec: cap };
+      }
+    }
+
+    // =========================================================================
+    // 4. PLAYER CONTROLLER & UI BINDINGS
+    // =========================================================================
+    const videoEl = document.getElementById('videoEl');
+    const playerShell = document.getElementById('playerShell');
+    const predictor = new NexusNetworkPredictor();
+    const engine = new NexusIntelligenceEngine();
+    const smartBuffer = new NexusSmartBuffer();
+    let hls = null;
+    let manualLevel = -1;
+    let lastSegLoadMs = 0;
+    let timers = { start: 0, req: null, seg: null, frame: null, stable: null };
+    let idleTimeout = null;
+
+    function fmtTime(sec) {
+      if (!isFinite(sec)) return '00:00';
+      const m = Math.floor(sec / 60).toString().padStart(2, '0');
+      const s = Math.floor(sec % 60).toString().padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function getBufferAhead() {
+      const t = videoEl.currentTime;
+      for (let i = 0; i < videoEl.buffered.length; i++) {
+        if (t >= videoEl.buffered.start(i) - 0.1 && t <= videoEl.buffered.end(i)) {
+          return Math.max(0, videoEl.buffered.end(i) - t);
+        }
+      }
+      return 0;
+    }
+
+    function loadStream(url) {
+      if (hls) { hls.destroy(); hls = null; }
+      predictor.reset();
+      engine.reset();
+      manualLevel = -1;
+      timers = { start: performance.now(), req: null, seg: null, frame: null, stable: null };
+      document.getElementById('badgeState').textContent = 'LOADING';
+
+      const qualitySelect = document.getElementById('qualitySelect');
+      qualitySelect.innerHTML = '<option value="-1">AUTO (NEXUS NIE)</option>';
+
+      if (url.endsWith('.mp4') || url.startsWith('blob:') || !window.Hls || !Hls.isSupported()) {
+        timers.req = Math.round(performance.now() - timers.start);
+        videoEl.src = url;
+        videoEl.play().catch(() => {});
+        return;
+      }
+
+      hls = new Hls({ enableWorker: true, startLevel: 0, maxBufferLength: 25 });
+      hls.on(Hls.Events.MANIFEST_LOADING, () => {
+        if (timers.req === null) timers.req = Math.round(performance.now() - timers.start);
+      });
+      hls.on(Hls.Events.MANIFEST_PARSED, (_e, data) => {
+        const levels = data.levels.map((l, idx) => ({
+          index: idx, width: l.width || 640, height: l.height || 360,
+          bitrateBps: l.bitrate || 500_000, codecs: l.videoCodec || 'avc1.4d401f', fps: l.frameRate || 30
+        }));
+        engine.setLevels(levels);
+        levels.forEach(l => {
+          const opt = document.createElement('option');
+          opt.value = l.index;
+          opt.textContent = `${l.height}p (${Math.round(l.bitrateBps / 1000)} kbps)`;
+          qualitySelect.appendChild(opt);
+        });
+      });
+      hls.on(Hls.Events.FRAG_LOADED, (_e, data) => {
+        if (timers.seg === null) timers.seg = Math.round(performance.now() - timers.start);
+        const st = data.frag.stats;
+        const ttfb = Math.max(1, st.loading.first - st.loading.start);
+        const dlMs = Math.max(ttfb + 1, st.loading.end - st.loading.start);
+        lastSegLoadMs = Math.round(dlMs);
+
+        const pred = predictor.recordSample({
+          bytesDownloaded: st.loaded || 1,
+          ttfbMs: ttfb,
+          downloadTimeMs: dlMs
+        });
+        const buf = getBufferAhead();
+        const plan = smartBuffer.plan(pred, videoEl.paused);
+        hls.config.maxBufferLength = plan.targetBufferSec;
+        hls.config.maxMaxBufferLength = plan.maxBufferSec;
+
+        if (manualLevel === -1) {
+          const dpr = window.devicePixelRatio || 1;
+          const dec = engine.decide({
+            bufferAheadSec: buf,
+            targetBufferSec: plan.targetBufferSec,
+            segDurSec: data.frag.duration || 4,
+            pred,
+            viewportWidth: (videoEl.clientWidth || 1280) * dpr,
+            nowMs: performance.now()
+          });
+          hls.nextLevel = dec.selectedLevelIndex;
+        }
+      });
+
+      hls.loadSource(url);
+      hls.attachMedia(videoEl);
+      videoEl.play().catch(() => {});
+    }
+
+    videoEl.addEventListener('loadeddata', () => {
+      if (timers.frame === null) timers.frame = Math.round(performance.now() - timers.start);
+    });
+    videoEl.addEventListener('playing', () => {
+      document.getElementById('badgeState').textContent = 'PLAYING';
+      document.getElementById('btnPlayPause').textContent = 'Pause';
+      if (timers.frame === null) timers.frame = Math.round(performance.now() - timers.start);
+    });
+    videoEl.addEventListener('pause', () => {
+      document.getElementById('badgeState').textContent = 'PAUSED';
+      document.getElementById('btnPlayPause').textContent = 'Play';
+    });
+    videoEl.addEventListener('waiting', () => {
+      document.getElementById('badgeState').textContent = 'BUFFERING';
+    });
+
+    // Telemetry HUD Updater (4Hz)
+    setInterval(() => {
+      const buf = getBufferAhead();
+      const pred = predictor.predict();
+      const plan = smartBuffer.plan(pred, videoEl.paused);
+
+      if (!videoEl.paused && buf >= 2.0 && timers.stable === null && timers.frame !== null) {
+        timers.stable = Math.round(performance.now() - timers.start);
+      }
+
+      document.getElementById('mBandwidth').textContent = `${(pred.conservativeBps / 1e6).toFixed(2)} Mbps`;
+      document.getElementById('mBuffer').textContent = `${buf.toFixed(1)}s / ${plan.targetBufferSec}s`;
+      const activeLvl = engine.levels[hls ? Math.max(0, hls.currentLevel) : 0];
+      document.getElementById('mResolution').textContent = activeLvl ? `${activeLvl.width}x${activeLvl.height}` : `${videoEl.videoWidth}x${videoEl.videoHeight}`;
+      document.getElementById('mCodec').textContent = activeLvl ? `${activeLvl.codecs.split('.')[0]} @ ${activeLvl.fps}fps` : 'Native HTML5';
+      document.getElementById('mRisk').textContent = `${Math.round((engine.lastDecision?.riskScore || 0) * 100)}%`;
+      document.getElementById('mSwitches').textContent = String(engine.switches);
+      document.getElementById('mSegLoad').textContent = lastSegLoadMs ? `${lastSegLoadMs} ms` : '-- ms';
+      document.getElementById('mStability').textContent = `${Math.round(pred.networkStability * 100)}%`;
+      if (engine.lastDecision) {
+        document.getElementById('mDecisionReason').textContent = engine.lastDecision.reason;
+      }
+
+      document.getElementById('sReq').textContent = timers.req !== null ? `${timers.req} ms` : '-- ms';
+      document.getElementById('sSeg').textContent = timers.seg !== null ? `${timers.seg} ms` : '-- ms';
+      document.getElementById('sFrame').textContent = timers.frame !== null ? `${timers.frame} ms` : '-- ms';
+      document.getElementById('sStable').textContent = timers.stable !== null ? `${timers.stable} ms` : '-- ms';
+
+      // Progress bar
+      const dur = videoEl.duration || 0;
+      if (dur > 0) {
+        document.getElementById('progressFill').style.width = `${(videoEl.currentTime / dur) * 100}%`;
+        document.getElementById('progressBuffer').style.width = `${Math.min(100, ((videoEl.currentTime + buf) / dur) * 100)}%`;
+      }
+      document.getElementById('timeLabel').textContent = `${fmtTime(videoEl.currentTime)} / ${fmtTime(dur)}`;
+    }, 250);
+
+    // Controls
+    document.getElementById('btnPlayPause').onclick = () => videoEl.paused ? videoEl.play() : videoEl.pause();
+    videoEl.onclick = () => videoEl.paused ? videoEl.play() : videoEl.pause();
+    document.getElementById('btnMute').onclick = () => {
+      videoEl.muted = !videoEl.muted;
+      document.getElementById('btnMute').textContent = videoEl.muted ? 'Mudo' : 'Som';
+    };
+    document.getElementById('volumeSlider').oninput = (e) => {
+      videoEl.volume = Number(e.target.value);
+      videoEl.muted = videoEl.volume === 0;
+    };
+    document.getElementById('qualitySelect').onchange = (e) => {
+      manualLevel = Number(e.target.value);
+      if (hls) hls.nextLevel = manualLevel;
+    };
+    document.getElementById('speedSelect').onchange = (e) => {
+      videoEl.playbackRate = Number(e.target.value);
+    };
+    document.getElementById('btnPip').onclick = () => {
+      if (document.pictureInPictureElement) document.exitPictureInPicture();
+      else videoEl.requestPictureInPicture?.();
+    };
+    document.getElementById('btnFullscreen').onclick = () => {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else playerShell.requestFullscreen?.();
+    };
+    document.getElementById('progressTrack').onclick = (e) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const ratio = (e.clientX - rect.left) / rect.width;
+      if (isFinite(videoEl.duration)) videoEl.currentTime = ratio * videoEl.duration;
+    };
+    document.getElementById('btnCinema').onclick = (e) => {
+      const active = document.getElementById('appContainer').classList.toggle('cinema');
+      e.target.classList.toggle('active', active);
+    };
+    document.getElementById('btnToggleMonitor').onclick = (e) => {
+      const grid = document.getElementById('mainGrid');
+      const panel = document.getElementById('monitorPanel');
+      const hidden = panel.style.display === 'none';
+      panel.style.display = hidden ? 'block' : 'none';
+      grid.classList.toggle('no-monitor', !hidden);
+      e.target.classList.toggle('active', hidden);
+    };
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT') return;
+      if (e.code === 'Space') { e.preventDefault(); videoEl.paused ? videoEl.play() : videoEl.pause(); }
+      if (e.key === 'f' || e.key === 'F') document.getElementById('btnFullscreen').click();
+      if (e.key === 'm' || e.key === 'M') document.getElementById('btnMute').click();
+      if (e.code === 'ArrowRight') videoEl.currentTime += 5;
+      if (e.code === 'ArrowLeft') videoEl.currentTime -= 5;
+    });
+
+    // Auto-hide HUD
+    playerShell.addEventListener('mousemove', () => {
+      playerShell.classList.remove('idle');
+      clearTimeout(idleTimeout);
+      idleTimeout = setTimeout(() => { if (!videoEl.paused) playerShell.classList.add('idle'); }, 2500);
+    });
+
+    // Preset buttons & local file
+    document.querySelectorAll('#presetBar button[data-url]').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('#presetBar button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const url = btn.getAttribute('data-url');
+        document.getElementById('streamUrlInput').value = url;
+        loadStream(url);
+      };
+    });
+    document.getElementById('btnLoadStream').onclick = () => {
+      loadStream(document.getElementById('streamUrlInput').value.trim());
+    };
+    document.getElementById('localFileInput').onchange = (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        const blobUrl = URL.createObjectURL(file);
+        document.getElementById('streamUrlInput').value = file.name;
+        loadStream(blobUrl);
+      }
+    };
+
+    // =========================================================================
+    // 5. NEXUS LAB DETERMINISTIC BENCHMARK RUNNER
+    // =========================================================================
+    const LAB_PROFILES = {
+      '4g-oscillating': [
+        { t: 0, bw: 8_500_000, lat: 55 }, { t: 12, bw: 1_400_000, lat: 190 },
+        { t: 24, bw: 11_000_000, lat: 45 }, { t: 36, bw: 1_100_000, lat: 240 }, { t: 48, bw: 6_500_000, lat: 70 }
+      ],
+      'tunnel-drop': [
+        { t: 0, bw: 8_000_000, lat: 40 }, { t: 16, bw: 2_500_000, lat: 120 },
+        { t: 24, bw: 450_000, lat: 380 }, { t: 40, bw: 4_200_000, lat: 85 }
+      ],
+      'slow-3g': [{ t: 0, bw: 900_000, lat: 160 }, { t: 60, bw: 850_000, lat: 175 }],
+      'fiber-stable': [{ t: 0, bw: 50_000_000, lat: 18 }, { t: 60, bw: 48_000_000, lat: 20 }]
+    };
+
+    const TEST_LEVELS = [
+      { index: 0, width: 426, height: 240, bitrateBps: 450_000 },
+      { index: 1, width: 640, height: 360, bitrateBps: 900_000 },
+      { index: 2, width: 854, height: 480, bitrateBps: 1_800_000 },
+      { index: 3, width: 1280, height: 720, bitrateBps: 3_500_000 },
+      { index: 4, width: 1920, height: 1080, bitrateBps: 6_800_000 }
+    ];
+
+    function runSim(mode, trace) {
+      const pred = new NexusNetworkPredictor();
+      const eng = new NexusIntelligenceEngine();
+      const sb = new NexusSmartBuffer();
+      eng.setLevels(TEST_LEVELS);
+
+      let lvl = mode === 'NEXUS' ? 1 : mode === 'BUFFER' ? 0 : 2;
+      eng.currentLevelIndex = lvl;
+      let clock = 0, loaded = 0, buf = 0, stall = 0, ints = 0, sw = 0, bytesTotal = 0, kbpsSum = 0, ttff = 0, seg = 0;
+
+      while (loaded < 60) {
+        let step = trace[0];
+        for (const s of trace) if (clock >= s.t) step = s;
+        const cur = TEST_LEVELS[lvl];
+        const segBytes = (cur.bitrateBps * 4) / 8;
+        const dlSec = (segBytes * 8) / step.bw + step.lat / 1000;
+
+        if (seg === 0) {
+          ttff = Math.round(dlSec * 1000);
+          clock += dlSec;
+        } else {
+          if (dlSec > buf) {
+            stall += (dlSec - buf);
+            ints++;
+            buf = 0;
+          } else {
+            buf -= dlSec;
+          }
+          clock += dlSec;
+        }
+        buf += 4; loaded += 4; bytesTotal += segBytes; kbpsSum += cur.bitrateBps / 1000;
+
+        let next = lvl;
+        if (mode === 'NEXUS') {
+          const p = pred.recordSample({ bytesDownloaded: segBytes, ttfbMs: step.lat, downloadTimeMs: dlSec * 1000 });
+          const pl = sb.plan(p, false);
+          next = eng.decide({ bufferAheadSec: buf, targetBufferSec: pl.targetBufferSec, segDurSec: 4, pred: p, viewportWidth: 1920, nowMs: clock * 1000 }).selectedLevelIndex;
+        } else if (mode === 'THROUGHPUT') {
+          next = 0;
+          for (let i = 0; i < TEST_LEVELS.length; i++) if (TEST_LEVELS[i].bitrateBps <= step.bw * 0.75) next = i;
+        } else if (mode === 'BUFFER') {
+          const r = Math.max(0, Math.min(1, (buf - 4) / 24));
+          next = Math.floor(r * (TEST_LEVELS.length - 1));
+        } else {
+          if (buf < 4) next = 0;
+          else {
+            const f = buf > 16 ? 0.85 : 0.65;
+            next = 0;
+            for (let i = 0; i < TEST_LEVELS.length; i++) if (TEST_LEVELS[i].bitrateBps <= step.bw * f) next = i;
+          }
+        }
+        if (next !== lvl) { sw++; lvl = next; }
+        seg++;
+      }
+
+      const names = {
+        NEXUS: 'NEXUS Intelligence Engine',
+        THROUGHPUT: 'Throughput-Based ABR',
+        BUFFER: 'Buffer-Based (BOLA-like)',
+        HYBRID: 'Hybrid Reference ABR'
+      };
+      return {
+        isNexus: mode === 'NEXUS',
+        name: names[mode],
+        ttff,
+        stall: stall.toFixed(2),
+        ratio: ((stall / (60 + stall)) * 100).toFixed(2),
+        ints,
+        avgKbps: Math.round(kbpsSum / seg),
+        sw,
+        mb: (bytesTotal / (1024 * 1024)).toFixed(2)
+      };
+    }
+
+    document.getElementById('btnRunLab').onclick = () => {
+      const trace = LAB_PROFILES[document.getElementById('labProfileSelect').value];
+      const rows = ['NEXUS', 'THROUGHPUT', 'BUFFER', 'HYBRID'].map(m => runSim(m, trace));
+      const tbody = document.getElementById('labTableBody');
+      tbody.innerHTML = rows.map(r => `
+        <tr class="${r.isNexus ? 'nexus-row' : ''}">
+          <td><strong>${r.name}</strong></td>
+          <td>${r.ttff} ms</td>
+          <td>${r.stall} s</td>
+          <td>${r.ratio}%</td>
+          <td>${r.ints}</td>
+          <td>${r.avgKbps} kbps</td>
+          <td>${r.sw}</td>
+          <td>${r.mb} MB</td>
+        </tr>
+      `).join('');
+
+      const maxKbps = Math.max(...rows.map(r => r.avgKbps), 1);
+      document.getElementById('labChart').innerHTML = `<strong style="font-size:12px;color:var(--muted);">Qualidade Média Entregue (kbps)</strong>` +
+        rows.map(r => `
+          <div class="bar-row">
+            <span>${r.name}</span>
+            <div class="bar-track"><div class="bar-fill" style="width:${(r.avgKbps / maxKbps) * 100}%;background:${r.isNexus ? 'var(--accent)' : '#64748b'}"></div></div>
+            <strong>${r.avgKbps} kbps</strong>
+          </div>
+        `).join('');
+    };
+
+    // Inicializa automaticamente com o stream 1
+    loadStream(document.getElementById('streamUrlInput').value);
+  </script>
+</body>
+</html>

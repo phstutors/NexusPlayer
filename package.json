@@ -1,0 +1,14 @@
+{
+  "name": "nexus-player-monorepo",
+  "private": true,
+  "version": "1.1.0",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "npm test --workspace=@nexus/core",
+    "dev:server": "npm run dev --workspace=@nexus/server",
+    "dev:web": "npm run dev --workspace=@nexus/web",
+    "build": "npm run build --workspaces --if-present"
+  }
+}

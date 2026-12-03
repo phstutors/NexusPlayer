@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Exemplo de Integração — NEXUS SDK Plug & Play</title>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+  <style>
+    body { margin: 0; background: #090d16; color: #f8fafc; font-family: system-ui, sans-serif; padding: 24px; }
+    .wrap { max-width: 960px; margin: 0 auto; }
+    pre { background: #0f172a; border: 1px solid #1e293b; padding: 14px; border-radius: 10px; overflow-x: auto; font-size: 13px; color: #7dd3fc; }
+    #nexus-embed { width: 100%; aspect-ratio: 16/9; border-radius: 12px; overflow: hidden; border: 1px solid #1e293b; background: #000; }
+    .toolbar { display: flex; gap: 10px; margin: 14px 0; flex-wrap: wrap; }
+    button { background: #1e293b; color: #fff; border: 1px solid #334155; padding: 8px 14px; border-radius: 8px; cursor: pointer; }
+    button:hover { border-color: #38bdf8; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h2>Exemplo de Integração Rápida — NEXUS SDK</h2>
+    <p style="color:#94a3b8;">Veja como qualquer site ou aplicativo embute o motor preditivo NEXUS em poucas linhas:</p>
+
+    <pre>const player = NexusSDK.createPlayer('#nexus-embed', {
+  src: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
+  autoplay: true,
+  showPerformanceMonitor: true
+});</pre>
+
+    <div class="toolbar">
+      <button onclick="player.setQuality('auto')">Qualidade: AUTO (NIE)</button>
+      <button onclick="player.setQuality(0)">Forçar Mínima</button>
+      <button onclick="alert('Buffer atual: ' + player.getBufferAhead().toFixed(2) + 's')">Consultar API getBufferAhead()</button>
+    </div>
+
+    <div id="nexus-embed"></div>
+  </div>
+
+  <!-- Bundle Inline do NexusSDK para demonstração imediata -->
+  <script>
+    window.NexusSDK = (function () {
+      class NexusSDK {
+        static createPlayer(selector, options) {
+          const container = typeof selector === 'string' ? document.querySelector(selector) : selector;
+          container.style.position = 'relative';
+          container.innerHTML = '';
+
+          const video = document.createElement('video');
+          video.controls = options.controls !== false;
+          video.playsInline = true;
+          video.muted = options.muted !== false;
+          video.style.cssText = 'width:100%;height:100%;display:block;background:#000;';
+          container.appendChild(video);
+
+          let hud = null;
+          if (options.showPerformanceMonitor) {
+            hud = document.createElement('div');
+            hud.style.cssText = 'position:absolute;top:12px;right:12px;background:rgba(9,13,22,0.88);color:#f1f5f9;border:1px solid #1e293b;border-radius:10px;padding:10px 12px;font:12px/1.5 system-ui;pointer-events:none;';
+            container.appendChild(hud);
+          }
+
+          let hls = null;
+          let levelBps = null;
+          let trendBps = 0;
+          let currentIdx = 0;
+          let levels = [];
+          const startTs = performance.now();
+          let ttff = null;
+
+          video.addEventListener('loadeddata', () => {
+            if (ttff === null) ttff = Math.round(performance.now() - startTs);
+          });
+
+          if (window.Hls && Hls.isSupported() && options.src.includes('.m3u8')) {
+            hls = new Hls({ enableWorker: true, startLevel: 0 });
+            hls.on(Hls.Events.MANIFEST_PARSED, (_e, data) => {
+              levels = data.levels.map((l, idx) => ({ index: idx, height: l.height, bitrateBps: l.bitrate }));
+            });
+            hls.on(Hls.Events.FRAG_LOADED, (_e, data) => {
+              const st = data.frag.stats;
+              const ms = Math.max(1, st.loading.end - st.loading.first);
+              const instBps = (st.loaded * 8 * 1000) / ms;
+              if (levelBps === null) levelBps = instBps;
+              else {
+                const prev = levelBps;
+                levelBps = 0.35 * instBps + 0.65 * (prev + trendBps);
+                trendBps = 0.2 * (levelBps - prev) + 0.8 * trendBps;
+              }
+              const predBps = Math.max(100000, levelBps + trendBps * 0.7);
+              let best = 0;
+              for (let i = 0; i < levels.length; i++) {
+                if (levels[i].bitrateBps <= predBps * 0.75) best = i;
+              }
+              currentIdx = best;
+              hls.nextLevel = best;
+            });
+            hls.loadSource(options.src);
+            hls.attachMedia(video);
+          } else {
+            video.src = options.src;
+          }
+
+          if (options.autoplay) video.play().catch(() => {});
+
+          const getBufferAhead = () => {
+            const t = video.currentTime;
+            for (let i = 0; i < video.buffered.length; i++) {
+              if (t >= video.buffered.start(i) && t <= video.buffered.end(i)) return video.buffered.end(i) - t;
+            }
+            return 0;
+          };
+
+          if (hud) {
+            setInterval(() => {
+              const lvl = levels[currentIdx];
+              hud.innerHTML = `
+                <div style="color:#38bdf8;font-weight:700;">NEXUS SDK MONITOR</div>
+                <div>Banda Prevista: <b>${levelBps ? (levelBps / 1e6).toFixed(2) + ' Mbps' : 'Calculando...'}</b></div>
+                <div>Buffer: <b>${getBufferAhead().toFixed(1)}s</b></div>
+                <div>Resolução: <b>${lvl ? lvl.height + 'p' : 'Auto'}</b></div>
+                <div>TTFF: <b>${ttff !== null ? ttff + ' ms' : '--'}</b></div>
+              `;
+            }, 300);
+          }
+
+          return {
+            play: () => video.play(),
+            pause: () => video.pause(),
+            setQuality: (q) => { if (hls) hls.nextLevel = q === 'auto' ? -1 : Number(q); },
+            getBufferAhead
+          };
+        }
+      }
+      return NexusSDK;
+    })();
+
+    const player = NexusSDK.createPlayer('#nexus-embed', {
+      src: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
+      autoplay: true,
+      showPerformanceMonitor: true
+    });
+  </script>
+</body>
+</html>

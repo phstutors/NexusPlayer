@@ -1,0 +1,16 @@
+# Dependências e builds
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# Variáveis de ambiente e logs
+.env
+.env.local
+*.log
+npm-debug.log*
+
+# Arquivos temporários e pacotes compactados
+*.zip
+.DS_Store
+Thumbs.db
